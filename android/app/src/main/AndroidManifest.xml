@@ -1,0 +1,79 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:label="Dompet Saku"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher">
+
+        <activity
+            android:name="com.dompetsaku.app.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Pembaca notifikasi transaksi. Aktif setelah pengguna memberi akses notifikasi. -->
+        <service
+            android:name="com.dompetsaku.app.TxListenerService"
+            android:label="Dompet Saku"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+    </application>
+
+    <!-- Agar nama aplikasi e-wallet dan bank bisa dibaca di Android 11 ke atas. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <package android:name="id.dana" />
+        <package android:name="com.shopee.id" />
+        <package android:name="com.shopeepay.id" />
+        <package android:name="id.co.bankbkemobile.digitalbank" />
+        <package android:name="com.seabank.id" />
+        <package android:name="com.gojek.gopay" />
+        <package android:name="com.gojek.app" />
+        <package android:name="ovo.id" />
+        <package android:name="com.bca" />
+        <package android:name="com.bca.mybca.omni.android" />
+        <package android:name="com.bcadigital.blu" />
+        <package android:name="id.co.bri.brimo" />
+        <package android:name="id.bmri.livin" />
+        <package android:name="src.com.bni" />
+        <package android:name="id.bni.wondr" />
+        <package android:name="com.jago.digitalBanking" />
+        <package android:name="com.btpn.dc" />
+        <package android:name="com.bnc.finance" />
+        <package android:name="com.telkom.mwallet" />
+        <package android:name="id.flip" />
+        <package android:name="com.bsm.activity2" />
+        <package android:name="com.dbank.mobile" />
+        <package android:name="com.google.android.apps.messaging" />
+    </queries>
+</manifest>

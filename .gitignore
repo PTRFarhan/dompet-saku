@@ -1,0 +1,23 @@
+# Hasil build dan file sementara
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+*.iml
+.idea/
+.vscode/
+dist/
+
+# Rahasia: jangan pernah di-commit
+*.jks
+*.keystore
+android/key.properties
+android/app/google-services.json
+android/local.properties
+
+# Folder rahasia untuk PUBLISH.bat, jangan di-commit
+_rahasia/
+build-error.txt

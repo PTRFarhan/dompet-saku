@@ -1,0 +1,131 @@
+name: Build APK dan Website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-dompet-saku
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VERSI: 1.0.${{ github.run_number }}
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v5
+
+      - name: Cek GitHub Secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+        run: |
+          kurang=""
+          [ -z "$KEYSTORE_BASE64" ] && kurang="$kurang KEYSTORE_BASE64"
+          [ -z "$KEYSTORE_PASSWORD" ] && kurang="$kurang KEYSTORE_PASSWORD"
+          [ -z "$GOOGLE_SERVICES_JSON" ] && kurang="$kurang GOOGLE_SERVICES_JSON"
+          [ -z "$FIREBASE_WEB_API_KEY" ] && kurang="$kurang FIREBASE_WEB_API_KEY"
+          if [ -n "$kurang" ]; then
+            echo "::error::Secret belum diisi:$kurang (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+
+      - name: Pasang Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Pasang Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Lengkapi proyek Flutter
+        run: |
+          flutter --version
+          flutter create --org com.dompetsaku --project-name dompet_saku --platforms android,web .
+          python3 tool/patch_android.py
+
+      - name: Tulis keystore dan google-services.json
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.jks
+          {
+            echo "storeFile=release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=dompet"
+          } > android/key.properties
+          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          python3 -c "import json;json.load(open('android/app/google-services.json'))" \
+            || { echo "::error::GOOGLE_SERVICES_JSON bukan JSON yang valid"; exit 1; }
+
+      - name: Ambil paket
+        run: flutter pub get
+
+      - name: Build APK
+        run: |
+          flutter build apk --release \
+            --build-name="$VERSI" --build-number="${{ github.run_number }}"
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk dist/dompet-saku.apk
+
+      - name: Build website
+        env:
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+        run: |
+          flutter build web --release \
+            --base-href "/${{ github.event.repository.name }}/" \
+            --dart-define=FIREBASE_WEB_API_KEY="$FIREBASE_WEB_API_KEY"
+          cp dist/dompet-saku.apk build/web/dompet-saku.apk
+
+      - name: Simpan APK sebagai artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dompet-saku-apk
+          path: dist/dompet-saku.apk
+
+      - name: Buat rilis GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSI }}
+          name: Dompet Saku ${{ env.VERSI }}
+          body: |
+            APK Dompet Saku versi ${{ env.VERSI }}.
+            Unduh **dompet-saku.apk** di bawah, lalu pasang di HP Android.
+          files: dist/dompet-saku.apk
+          make_latest: true
+
+      - name: Siapkan GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Unggah website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Terbitkan website
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
+import 'models.dart';
 
 /// Jembatan ke kode Android (pembaca notifikasi, notifikasi peringatan).
 /// Di website semua fungsi ini diam saja.
@@ -45,6 +49,14 @@ class Native {
   static Future<void> setApp(String pkg, bool on) =>
       _call('setAppWatched', {'package': pkg, 'watched': on});
 
+  static Future<void> setAppHidden(String pkg, bool hidden) =>
+      _call('setAppHidden', {'package': pkg, 'hidden': hidden});
+
+  static Future<void> syncRules(List<NotifRule> rules) => _call(
+        'syncRules',
+        {'rules': jsonEncode(rules.map((r) => {'id': r.id, ...r.toMap()}).toList())},
+      );
+
   static Future<List<String>> log() async {
     final r = await _call<List<dynamic>>('getLog');
     return r?.map((e) => e.toString()).toList() ?? [];
@@ -55,8 +67,10 @@ class Native {
     return r == null ? null : Map<String, dynamic>.from(r);
   }
 
-  static Future<Map<String, dynamic>?> testParse(String text) async {
-    final r = await _call<Map<dynamic, dynamic>>('testParse', {'text': text});
+  static Future<Map<String, dynamic>?> testParse(String text,
+      {String pkg = '', String wallet = ''}) async {
+    final r = await _call<Map<dynamic, dynamic>>(
+        'testParse', {'text': text, 'pkg': pkg, 'wallet': wallet});
     return r == null ? null : Map<String, dynamic>.from(r);
   }
 }

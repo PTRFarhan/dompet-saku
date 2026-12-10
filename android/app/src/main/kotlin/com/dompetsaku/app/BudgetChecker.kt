@@ -58,7 +58,7 @@ object BudgetChecker {
             val tgl = d.getTimestamp("date")?.toDate() ?: continue
             if (d.getString("type") == "income") {
                 masukBulanIni += amt
-            } else if (d.getString("category") != "Tabungan" && !tgl.before(awalHari)) {
+            } else if (d.getString("type") == "expense" && d.getString("category") != "Tabungan" && !tgl.before(awalHari)) {
                 keluarHariIni += amt
             }
         }

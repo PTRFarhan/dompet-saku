@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../format.dart';
 import '../models.dart';
+import '../native.dart';
 import '../repo.dart';
 import '../theme.dart';
 import 'akun_page.dart';
@@ -23,6 +26,7 @@ class _HomeShellState extends State<HomeShell> {
   late final Stream<Prefs> _prefs;
   late Stream<List<Tx>> _bulanIni;
   late DateTime _bulan;
+  StreamSubscription<List<NotifRule>>? _aturanSub;
 
   @override
   void initState() {
@@ -30,6 +34,19 @@ class _HomeShellState extends State<HomeShell> {
     _prefs = Repo.prefs();
     _bulan = awalBulan(DateTime.now());
     _bulanIni = Repo.txRange(_bulan, bulanDepan(_bulan));
+    if (Native.android) {
+      _aturanSub = Repo.aturan().listen(
+        (rules) => Native.syncRules(rules),
+        onError: (_) {},
+      );
+    }
+    Repo.bersihkanNotifLog().catchError((_) {});
+  }
+
+  @override
+  void dispose() {
+    _aturanSub?.cancel();
+    super.dispose();
   }
 
   /// Jika aplikasi dibiarkan terbuka sampai ganti bulan, stream ikut diganti.
@@ -56,7 +73,7 @@ class _HomeShellState extends State<HomeShell> {
             final pages = [
               BerandaPage(prefs: prefs, bulanIni: list, loading: loading,
                   keTarget: () => setState(() => _tab = 3)),
-              const RiwayatPage(),
+              RiwayatPage(prefs: prefs),
               AsistenPage(prefs: prefs),
               TargetPage(prefs: prefs, bulanIni: list),
               AkunPage(prefs: prefs),
@@ -73,7 +90,7 @@ class _HomeShellState extends State<HomeShell> {
                 ),
               ),
               floatingActionButton: _tab <= 1
-                  ? _CatatButton(onTap: () => bukaFormTx(context))
+                  ? _CatatButton(onTap: () => bukaFormTx(context, prefs: prefs))
                   : null,
               bottomNavigationBar: _NavBar(
                 index: _tab,

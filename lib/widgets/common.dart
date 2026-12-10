@@ -354,12 +354,30 @@ class TxTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = tx.masuk ? C.inc : C.out;
+    final c = tx.transfer
+        ? C.ink
+        : tx.masuk
+            ? C.inc
+            : C.out;
+    final labelSumber = switch (tx.source) {
+      'notif' => 'otomatis',
+      'ai' => 'asisten',
+      'struk' => 'struk',
+      _ => '',
+    };
+    final dompetTeks = tx.transfer && tx.toWallet.isNotEmpty
+        ? '${tx.wallet} → ${tx.toWallet}'
+        : tx.wallet;
     final sub = [
-      tx.wallet,
+      dompetTeks,
       jam(tx.date),
-      if (tx.source == 'notif') 'otomatis',
+      if (labelSumber.isNotEmpty) labelSumber,
     ].join(' · ');
+    final prefix = tx.transfer
+        ? ''
+        : tx.masuk
+            ? '+'
+            : '−';
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -372,7 +390,11 @@ class TxTile extends StatelessWidget {
               color: c.withValues(alpha: 0.09),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(ikonKategori(tx.category, tx.masuk), size: 19, color: c),
+            child: Icon(
+              tx.transfer ? Icons.swap_horiz : ikonKategori(tx.category, tx.masuk),
+              size: 19,
+              color: c,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -380,14 +402,18 @@ class TxTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tx.note.isNotEmpty ? tx.note : tx.category,
+                  tx.note.isNotEmpty
+                      ? tx.note
+                      : (tx.transfer ? 'Transfer' : tx.category),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: tBody.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  tx.note.isNotEmpty ? '${tx.category} · $sub' : sub,
+                  tx.note.isNotEmpty
+                      ? '${tx.transfer ? 'Transfer' : tx.category} · $sub'
+                      : sub,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: tBody.copyWith(fontSize: 12.5, color: C.muted),
@@ -396,7 +422,7 @@ class TxTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text('${tx.masuk ? '+' : '−'}${rp(tx.amount)}',
+          Text('$prefix${rp(tx.amount)}',
               style: numStyle(15, color: c, weight: FontWeight.w600)),
         ]),
       ),

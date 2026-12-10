@@ -8,13 +8,14 @@ import '../widgets/common.dart';
 import 'tx_form.dart';
 
 class RiwayatPage extends StatefulWidget {
-  const RiwayatPage({super.key});
+  final Prefs prefs;
+  const RiwayatPage({super.key, this.prefs = const Prefs()});
 
   @override
   State<RiwayatPage> createState() => _RiwayatPageState();
 }
 
-enum _Filter { semua, keluar, masuk }
+enum _Filter { semua, keluar, masuk, transfer }
 
 class _RiwayatPageState extends State<RiwayatPage> {
   late DateTime _bulan;
@@ -50,7 +51,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
         for (final t in semua) {
           if (t.masuk) {
             masuk += t.amount;
-          } else {
+          } else if (t.keluar) {
             keluar += t.amount;
           }
         }
@@ -59,9 +60,11 @@ class _RiwayatPageState extends State<RiwayatPage> {
             case _Filter.semua:
               return true;
             case _Filter.keluar:
-              return !t.masuk;
+              return t.keluar;
             case _Filter.masuk:
               return t.masuk;
+            case _Filter.transfer:
+              return t.transfer;
           }
         }).toList();
 
@@ -101,23 +104,26 @@ class _RiwayatPageState extends State<RiwayatPage> {
               ]),
             ),
             const SizedBox(height: 14),
-            Row(children: [
+            Wrap(spacing: 8, runSpacing: 8, children: [
               Pill(
                   text: 'Semua',
                   selected: _f == _Filter.semua,
                   onTap: () => setState(() => _f = _Filter.semua)),
-              const SizedBox(width: 8),
               Pill(
                   text: 'Keluar',
                   selected: _f == _Filter.keluar,
                   activeColor: C.out,
                   onTap: () => setState(() => _f = _Filter.keluar)),
-              const SizedBox(width: 8),
               Pill(
                   text: 'Masuk',
                   selected: _f == _Filter.masuk,
                   activeColor: C.inc,
                   onTap: () => setState(() => _f = _Filter.masuk)),
+              Pill(
+                  text: 'Pindah saldo',
+                  selected: _f == _Filter.transfer,
+                  activeColor: C.ink,
+                  onTap: () => setState(() => _f = _Filter.transfer)),
             ]),
             const SizedBox(height: 14),
             if (!snap.hasData)
@@ -147,7 +153,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
                       if (i > 0) const Divider(color: C.line, height: 1),
                       TxTile(
                         tx: e.value[i],
-                        onTap: () => bukaFormTx(context, edit: e.value[i]),
+                        onTap: () => bukaFormTx(context, edit: e.value[i], prefs: widget.prefs),
                       ),
                     ],
                   ]),
@@ -162,7 +168,11 @@ class _RiwayatPageState extends State<RiwayatPage> {
   String _totalHari(List<Tx> l) {
     var net = 0;
     for (final t in l) {
-      net += t.masuk ? t.amount : -t.amount;
+      if (t.masuk) {
+        net += t.amount;
+      } else if (t.keluar) {
+        net -= t.amount;
+      }
     }
     return '${net >= 0 ? '+' : '−'}${rp(net.abs())}';
   }

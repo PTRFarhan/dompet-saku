@@ -19,6 +19,13 @@ object Store {
         sp(c).edit().putStringSet(key, HashSet(v)).apply()
     }
 
+    fun getRulesJson(c: Context): String =
+        sp(c).getString("notif_rules", "[]") ?: "[]"
+
+    fun setRulesJson(c: Context, json: String) {
+        sp(c).edit().putString("notif_rules", json).apply()
+    }
+
     @Synchronized
     fun log(c: Context, line: String) {
         val arr = try { JSONArray(sp(c).getString("log", "[]")) } catch (e: Exception) { JSONArray() }

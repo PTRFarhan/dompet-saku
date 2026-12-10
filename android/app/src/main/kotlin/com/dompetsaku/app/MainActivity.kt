@@ -62,6 +62,17 @@ class MainActivity : FlutterActivity() {
                             if (pkg.isNotEmpty()) AppRegistry.setWatched(c, pkg, on)
                             result.success(null)
                         }
+                        "setAppHidden" -> {
+                            val pkg = call.argument<String>("package") ?: ""
+                            val hidden = call.argument<Boolean>("hidden") ?: false
+                            if (pkg.isNotEmpty()) AppRegistry.setHidden(c, pkg, hidden)
+                            result.success(null)
+                        }
+                        "syncRules" -> {
+                            val rules = call.argument<String>("rules") ?: "[]"
+                            Store.setRulesJson(c, rules)
+                            result.success(null)
+                        }
                         "getLog" -> result.success(Store.logs(c))
                         "getDeviceInfo" -> result.success(
                             mapOf(
@@ -73,14 +84,20 @@ class MainActivity : FlutterActivity() {
                             )
                         )
                         "testParse" -> {
-                            val p = TxParser.parse(call.argument<String>("text") ?: "")
-                            result.success(
-                                if (p == null) null else mapOf(
-                                    "type" to p.type,
-                                    "amount" to p.amount,
-                                    "category" to p.category
+                            val txt = call.argument<String>("text") ?: ""
+                            val pkg = call.argument<String>("pkg") ?: ""
+                            val wallet = call.argument<String>("wallet") ?: ""
+                            when (val r = TxParser.parseWithRules(c, txt, pkg, wallet)) {
+                                is TxParser.Result.Matched -> result.success(
+                                    mapOf(
+                                        "type" to r.parsed.type,
+                                        "amount" to r.parsed.amount,
+                                        "category" to r.parsed.category,
+                                        "rule" to r.parsed.ruleMatched
+                                    )
                                 )
-                            )
+                                else -> result.success(null)
+                            }
                         }
                         else -> result.notImplemented()
                     }

@@ -10,6 +10,8 @@ import '../repo.dart';
 import '../tentang.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'aturan_notif_page.dart';
+import 'dompet_page.dart';
 import 'panduan_page.dart';
 
 class AkunPage extends StatefulWidget {
@@ -25,6 +27,8 @@ class _AkunPageState extends State<AkunPage> with WidgetsBindingObserver {
   bool _izinNotif = false;
   List<Map<String, dynamic>> _apps = [];
   List<String> _log = [];
+  bool _tampilTersembunyi = false;
+  final _cariApp = TextEditingController();
   final _uji = TextEditingController(
       text: 'Pembayaran QRIS berhasil sebesar Rp25.000 di Warung Kopi');
   String? _hasilUji;
@@ -39,6 +43,8 @@ class _AkunPageState extends State<AkunPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _cariApp.dispose();
+    _uji.dispose();
     super.dispose();
   }
 
@@ -135,15 +141,31 @@ class _AkunPageState extends State<AkunPage> with WidgetsBindingObserver {
           ]),
         ),
         const SizedBox(height: 22),
-        const Text('Catat otomatis dari notifikasi', style: tTitle),
-        const SizedBox(height: 6),
+        const Text('Bank, dompet & notifikasi', style: tTitle),
+        const SizedBox(height: 8),
+        LineButton(
+          text: 'Atur bank, dompet & saldo (${widget.prefs.dompetTampil.length} aktif)',
+          leading: const Icon(Icons.account_balance_outlined, size: 18),
+          onPressed: () => Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const DompetPage())),
+        ),
+        const SizedBox(height: 8),
+        LineButton(
+          text: 'Latih pembacaan notifikasi (manual & AI)',
+          leading: const Icon(Icons.tune_outlined, size: 18),
+          onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => AturanNotifPage(prefs: widget.prefs))),
+        ),
+        const SizedBox(height: 8),
         LineButton(
           text: 'Panduan izin per merek HP',
           leading: const Icon(Icons.menu_book_outlined, size: 18),
           onPressed: () => Navigator.of(context)
               .push(MaterialPageRoute(builder: (_) => const PanduanPage())),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
+        const Text('Catat otomatis dari notifikasi', style: tTitle),
+        const SizedBox(height: 8),
         if (!Native.android) _infoWeb() else ..._bagianAndroid(),
         const SizedBox(height: 26),
         const Text('Tentang aplikasi', style: tTitle),
@@ -180,8 +202,17 @@ class _AkunPageState extends State<AkunPage> with WidgetsBindingObserver {
   }
 
   List<Widget> _bagianAndroid() {
-    final known = _apps.where((a) => a['known'] == true).toList();
-    final lain = _apps.where((a) => a['known'] != true).toList();
+    final q = _cariApp.text.trim().toLowerCase();
+    bool cocok(Map<String, dynamic> a) {
+      final hidden = a['hidden'] == true;
+      if (hidden && !_tampilTersembunyi) return false;
+      if (q.isEmpty) return true;
+      return '${a['label']} ${a['package']}'.toLowerCase().contains(q);
+    }
+
+    final hiddenCount = _apps.where((a) => a['hidden'] == true).length;
+    final known = _apps.where((a) => a['known'] == true && cocok(a)).toList();
+    final lain = _apps.where((a) => a['known'] != true && cocok(a)).toList();
     return [
       Text(
         'Aplikasi membaca notifikasi transaksi dari e-wallet dan bank, lalu mencatatnya sendiri. '
@@ -232,8 +263,45 @@ class _AkunPageState extends State<AkunPage> with WidgetsBindingObserver {
         },
       ),
       const SizedBox(height: 18),
-      const Label('Aplikasi yang dipantau'),
+      Row(children: [
+        const Label('Aplikasi yang dipantau'),
+        const Spacer(),
+        if (hiddenCount > 0)
+          GestureDetector(
+            onTap: () => setState(() => _tampilTersembunyi = !_tampilTersembunyi),
+            child: Text(
+              _tampilTersembunyi
+                  ? 'Sembunyikan ($hiddenCount)'
+                  : 'Lihat tersembunyi ($hiddenCount)',
+              style: const TextStyle(
+                  fontFamily: kFont, fontSize: 12, color: C.ink, fontWeight: FontWeight.w600),
+            ),
+          ),
+      ]),
       const SizedBox(height: 8),
+      if (_apps.length > 5) ...[
+        TextField(
+          controller: _cariApp,
+          onChanged: (_) => setState(() {}),
+          style: tBody.copyWith(fontSize: 14),
+          decoration: InputDecoration(
+            hintText: 'Cari aplikasi bank terpasang...',
+            hintStyle: tBody.copyWith(color: C.muted, fontSize: 13.5),
+            prefixIcon: const Icon(Icons.search, size: 18, color: C.muted),
+            isDense: true,
+            filled: true,
+            fillColor: C.card,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: C.line)),
+            focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: C.ink)),
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
       if (known.isEmpty)
         Text('Belum ada aplikasi e-wallet atau bank yang dikenali di HP ini.',
             style: tBody.copyWith(color: C.muted, fontSize: 13))
@@ -243,10 +311,18 @@ class _AkunPageState extends State<AkunPage> with WidgetsBindingObserver {
           child: Column(children: [
             for (var i = 0; i < known.length; i++) ...[
               if (i > 0) const Divider(color: C.line, height: 1),
-              _AppBaris(app: known[i], onChanged: (v) async {
-                await Native.setApp(known[i]['package'] as String, v);
-                _muat();
-              }),
+              _AppBaris(
+                app: known[i],
+                onChanged: (v) async {
+                  await Native.setApp(known[i]['package'] as String, v);
+                  _muat();
+                },
+                onToggleHide: () async {
+                  final h = known[i]['hidden'] == true;
+                  await Native.setAppHidden(known[i]['package'] as String, !h);
+                  _muat();
+                },
+              ),
             ],
           ]),
         ),
@@ -262,10 +338,18 @@ class _AkunPageState extends State<AkunPage> with WidgetsBindingObserver {
           child: Column(children: [
             for (var i = 0; i < lain.length; i++) ...[
               if (i > 0) const Divider(color: C.line, height: 1),
-              _AppBaris(app: lain[i], onChanged: (v) async {
-                await Native.setApp(lain[i]['package'] as String, v);
-                _muat();
-              }),
+              _AppBaris(
+                app: lain[i],
+                onChanged: (v) async {
+                  await Native.setApp(lain[i]['package'] as String, v);
+                  _muat();
+                },
+                onToggleHide: () async {
+                  final h = lain[i]['hidden'] == true;
+                  await Native.setAppHidden(lain[i]['package'] as String, !h);
+                  _muat();
+                },
+              ),
             ],
           ]),
         ),
@@ -351,16 +435,34 @@ class _StatusBaris extends StatelessWidget {
 class _AppBaris extends StatelessWidget {
   final Map<String, dynamic> app;
   final ValueChanged<bool> onChanged;
-  const _AppBaris({required this.app, required this.onChanged});
+  final VoidCallback onToggleHide;
+  const _AppBaris({
+    required this.app,
+    required this.onChanged,
+    required this.onToggleHide,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final hidden = app['hidden'] == true;
     return Row(children: [
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${app['label']}', style: tBody.copyWith(fontWeight: FontWeight.w600)),
+          Text('${app['label']}',
+              style: tBody.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: hidden ? C.muted : C.ink)),
           Text('${app['package']}', style: tBody.copyWith(fontSize: 11.5, color: C.muted)),
         ]),
+      ),
+      IconButton(
+        tooltip: hidden ? 'Tampilkan lagi' : 'Sembunyikan',
+        onPressed: onToggleHide,
+        icon: Icon(
+          hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+          size: 18,
+          color: C.muted,
+        ),
       ),
       Switch(
         value: app['watched'] == true,

@@ -470,7 +470,7 @@ class _AnggaranKategori extends StatelessWidget {
   Widget build(BuildContext context) {
     final pakai = <String, int>{};
     for (final t in bulanIni) {
-      if (t.masuk) continue;
+      if (!t.keluar) continue;
       pakai[t.category] = (pakai[t.category] ?? 0) + t.amount;
     }
     final now = DateTime.now();

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../format.dart';
 import '../models.dart';
+import '../repo.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'dompet_page.dart';
 import 'tx_form.dart';
 
 class BerandaPage extends StatelessWidget {
@@ -28,7 +30,7 @@ class BerandaPage extends StatelessWidget {
     for (final t in bulanIni) {
       if (t.masuk) {
         masuk += t.amount;
-      } else {
+      } else if (t.keluar) {
         keluar += t.amount;
       }
     }
@@ -49,6 +51,8 @@ class BerandaPage extends StatelessWidget {
         Text(tglPanjang(now), style: tBody.copyWith(color: C.muted)),
         const SizedBox(height: 18),
         _HariIni(st: st, onAtur: keTarget),
+        const SizedBox(height: 14),
+        _PanelSaldo(prefs: prefs),
         const SizedBox(height: 14),
         Row(children: [
           Expanded(child: _Angka(label: 'Masuk bulan ini', nilai: masuk, warna: C.inc)),
@@ -100,7 +104,7 @@ class BerandaPage extends StatelessWidget {
             child: Column(children: [
               for (var i = 0; i < bulanIni.length && i < 8; i++) ...[
                 if (i > 0) const Divider(color: C.line, height: 1),
-                TxTile(tx: bulanIni[i], onTap: () => bukaFormTx(context, edit: bulanIni[i])),
+                TxTile(tx: bulanIni[i], onTap: () => bukaFormTx(context, edit: bulanIni[i], prefs: prefs)),
               ],
             ]),
           ),
@@ -241,6 +245,98 @@ class _MeterTarget extends StatelessWidget {
         ]),
       );
     });
+  }
+}
+
+class _PanelSaldo extends StatelessWidget {
+  final Prefs prefs;
+  const _PanelSaldo({required this.prefs});
+
+  Future<void> _editSaldo(BuildContext context, String nama, int sekarang) async {
+    final v = await mintaNominal(
+      context,
+      judul: 'Sesuaikan saldo $nama',
+      awal: sekarang.abs(),
+      catatan: 'Ubah jika saldo di aplikasi berbeda dengan saldo sebenarnya.',
+    );
+    if (v != null) await Repo.setSaldo(nama, v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dompet = prefs.dompetSaldo;
+    return Panel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Label('Saldo dompet'),
+          const Spacer(),
+          GestureDetector(
+            onTap: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const DompetPage())),
+            child: const Text('Atur bank & saldo →',
+                style: TextStyle(
+                    fontFamily: kFont,
+                    fontSize: 12.5,
+                    color: C.ink,
+                    fontWeight: FontWeight.w700)),
+          ),
+        ]),
+        if (dompet.isEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Belum ada saldo dompet diisi. Ketuk "Atur bank & saldo" untuk mengisi saldo awal (misal Tunai, SeaBank, BCA) supaya berubah otomatis.',
+            style: tBody.copyWith(fontSize: 13, color: C.muted),
+          ),
+        ] else ...[
+          const SizedBox(height: 6),
+          Text(rp(prefs.totalSaldo),
+              style: numStyle(22,
+                  color: prefs.totalSaldo < 0 ? C.out : C.ink,
+                  weight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 66,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: dompet.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, i) {
+                final d = dompet[i];
+                final s = prefs.saldo[d] ?? 0;
+                return InkWell(
+                  onTap: () => _editSaldo(context, d, s),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: C.paper,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: C.line),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(d,
+                            style: tBody.copyWith(
+                                fontSize: 12,
+                                color: C.muted,
+                                fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 2),
+                        Text(rp(s),
+                            style: numStyle(14.5,
+                                color: s < 0 ? C.out : C.ink,
+                                weight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ]),
+    );
   }
 }
 

@@ -1,6 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import 'daftar_bank.dart';
+
+export 'daftar_bank.dart';
+
 const String kTabungan = 'Tabungan';
 
 class Kat {
@@ -31,10 +35,8 @@ const List<Kat> katMasuk = [
   Kat('Lainnya', Icons.more_horiz),
 ];
 
-const List<String> kDompet = [
-  'Tunai', 'DANA', 'ShopeePay', 'SeaBank', 'GoPay', 'OVO',
-  'BCA', 'BRI', 'Mandiri', 'BNI', 'Bank Lain', 'Lainnya',
-];
+/// Nama dompet bawaan (urutan tampil). Daftar lengkap bank ada di daftar_bank.dart.
+List<String> get kDompet => kSemuaDompet.map((d) => d.nama).toList();
 
 IconData ikonKategori(String nama, bool masuk) {
   final list = masuk ? katMasuk : katKeluar;
@@ -51,13 +53,14 @@ int _int(dynamic v) => v is num ? v.round() : int.tryParse('$v') ?? 0;
 
 class Tx {
   final String id;
-  final String type; // 'income' atau 'expense'
+  final String type; // 'income', 'expense', atau 'transfer'
   final int amount;
   final String category;
-  final String wallet;
+  final String wallet; // dompet asal (untuk transfer) atau dompet transaksi
+  final String toWallet; // dompet tujuan, khusus transfer
   final String note;
   final DateTime date;
-  final String source; // 'manual' atau 'notif'
+  final String source; // 'manual', 'notif', 'ai', atau 'struk'
 
   const Tx({
     this.id = '',
@@ -65,12 +68,36 @@ class Tx {
     required this.amount,
     required this.category,
     required this.wallet,
+    this.toWallet = '',
     this.note = '',
     required this.date,
     this.source = 'manual',
   });
 
   bool get masuk => type == 'income';
+  bool get keluar => type == 'expense';
+  bool get transfer => type == 'transfer';
+
+  /// Perubahan saldo per dompet akibat transaksi ini.
+  Map<String, int> get efekSaldo {
+    if (transfer) {
+      if (wallet == toWallet) return const {};
+      return {wallet: -amount, toWallet: amount};
+    }
+    return {wallet: masuk ? amount : -amount};
+  }
+
+  Tx copyWith({String? id}) => Tx(
+        id: id ?? this.id,
+        type: type,
+        amount: amount,
+        category: category,
+        wallet: wallet,
+        toWallet: toWallet,
+        note: note,
+        date: date,
+        source: source,
+      );
 
   factory Tx.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
     final m = d.data() ?? const {};
@@ -81,6 +108,7 @@ class Tx {
       amount: _int(m['amount']),
       category: (m['category'] ?? 'Lainnya').toString(),
       wallet: (m['wallet'] ?? 'Lainnya').toString(),
+      toWallet: (m['toWallet'] ?? '').toString(),
       note: (m['note'] ?? '').toString(),
       date: ts is Timestamp ? ts.toDate() : DateTime.now(),
       source: (m['source'] ?? 'manual').toString(),
@@ -92,10 +120,125 @@ class Tx {
         'amount': amount,
         'category': category,
         'wallet': wallet,
+        if (transfer) 'toWallet': toWallet,
         'note': note,
         'date': Timestamp.fromDate(date),
         'source': source,
       };
+}
+
+/// Aturan pembacaan notifikasi yang diajarkan pengguna (manual atau lewat asisten).
+/// Semua kata kunci (dipisah koma) harus ada di teks notifikasi.
+class NotifRule {
+  final String id;
+  final String kataKunci;
+  final String aplikasi; // nama paket Android atau nama dompet, kosong = semua aplikasi
+  final String aksi; // 'abaikan', 'masuk', 'keluar'
+  final String kategori;
+  final String dompet;
+  final String catatan;
+  final bool aktif;
+  final String sumber; // 'manual' atau 'ai'
+  final String contoh;
+
+  const NotifRule({
+    this.id = '',
+    required this.kataKunci,
+    this.aplikasi = '',
+    required this.aksi,
+    this.kategori = '',
+    this.dompet = '',
+    this.catatan = '',
+    this.aktif = true,
+    this.sumber = 'manual',
+    this.contoh = '',
+  });
+
+  List<String> get kata => kataKunci
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .where((e) => e.isNotEmpty)
+      .toList();
+
+  String get aksiLabel => switch (aksi) {
+        'abaikan' => 'Abaikan',
+        'masuk' => 'Catat sebagai pemasukan',
+        'keluar' => 'Catat sebagai pengeluaran',
+        _ => aksi,
+      };
+
+  /// Cocokkan dengan teks notifikasi (meniru logika di Kotlin).
+  bool cocok(String teks, {String paket = '', String namaDompet = ''}) {
+    if (!aktif || kata.isEmpty) return false;
+    if (aplikasi.isNotEmpty) {
+      final a = aplikasi.toLowerCase();
+      if (a != paket.toLowerCase() && a != namaDompet.toLowerCase()) return false;
+    }
+    final low = teks.toLowerCase();
+    return kata.every(low.contains);
+  }
+
+  factory NotifRule.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
+    final m = d.data() ?? const {};
+    return NotifRule.fromMap(m, id: d.id);
+  }
+
+  factory NotifRule.fromMap(Map<String, dynamic> m, {String id = ''}) => NotifRule(
+        id: id,
+        kataKunci: (m['kataKunci'] ?? '').toString(),
+        aplikasi: (m['aplikasi'] ?? '').toString(),
+        aksi: (m['aksi'] ?? 'abaikan').toString(),
+        kategori: (m['kategori'] ?? '').toString(),
+        dompet: (m['dompet'] ?? '').toString(),
+        catatan: (m['catatan'] ?? '').toString(),
+        aktif: m['aktif'] != false,
+        sumber: (m['sumber'] ?? 'manual').toString(),
+        contoh: (m['contoh'] ?? '').toString(),
+      );
+
+  Map<String, dynamic> toMap() => {
+        'kataKunci': kataKunci,
+        'aplikasi': aplikasi,
+        'aksi': aksi,
+        'kategori': kategori,
+        'dompet': dompet,
+        'catatan': catatan,
+        'aktif': aktif,
+        'sumber': sumber,
+        'contoh': contoh,
+      };
+}
+
+/// Notifikasi dari aplikasi keuangan yang dibaca HP (disimpan untuk dilatih).
+class NotifLog {
+  final String id;
+  final String app;
+  final String wallet;
+  final String text;
+  final DateTime time;
+  final String hasil;
+
+  const NotifLog({
+    required this.id,
+    required this.app,
+    required this.wallet,
+    required this.text,
+    required this.time,
+    required this.hasil,
+  });
+
+  factory NotifLog.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
+    final m = d.data() ?? const {};
+    final t = m['time'];
+    return NotifLog(
+      id: d.id,
+      app: (m['app'] ?? '').toString(),
+      wallet: (m['wallet'] ?? '').toString(),
+      text: (m['text'] ?? '').toString(),
+      time: t is Timestamp ? t.toDate() : DateTime.now(),
+      hasil: (m['hasil'] ?? '').toString(),
+    );
+  }
 }
 
 class Goal {
@@ -138,6 +281,9 @@ class Prefs {
   final bool notifyBoros;
   final bool notifyIrit;
   final Map<String, int> categoryBudgets; // anggaran bulanan per kategori
+  final Map<String, int> saldo; // saldo per dompet, berubah otomatis dari transaksi
+  final Set<String> shownWallets; // dompet/bank yang ditampilkan, sisanya disembunyikan
+  final List<String> customWallets; // dompet buatan pengguna
 
   const Prefs({
     this.name = '',
@@ -148,7 +294,33 @@ class Prefs {
     this.notifyBoros = true,
     this.notifyIrit = true,
     this.categoryBudgets = const {},
+    this.saldo = const {},
+    this.shownWallets = kDompetUtama,
+    this.customWallets = const [],
   });
+
+  bool tampil(String nama) => shownWallets.contains(nama) || customWallets.contains(nama);
+
+  /// Nama dompet bawaan yang sedang disembunyikan.
+  Set<String> get hiddenWallets =>
+      {for (final d in kSemuaDompet) if (!shownWallets.contains(d.nama)) d.nama};
+
+  /// Dompet yang tampil di pilihan (bawaan yang tidak disembunyikan + buatan sendiri).
+  List<String> get dompetTampil => [
+        for (final d in kSemuaDompet)
+          if (shownWallets.contains(d.nama)) d.nama,
+        for (final d in customWallets)
+          if (!kSemuaDompet.any((x) => x.nama == d)) d,
+      ];
+
+  /// Dompet di panel saldo: yang tampil dan sudah punya saldo tercatat.
+  List<String> get dompetSaldo => [
+        for (final d in dompetTampil)
+          if (saldo.containsKey(d)) d,
+      ];
+
+  int get totalSaldo =>
+      dompetSaldo.fold<int>(0, (a, d) => a + (saldo[d] ?? 0));
 
   factory Prefs.fromMap(Map<String, dynamic> m) => Prefs(
         name: (m['name'] ?? '').toString(),
@@ -159,7 +331,21 @@ class Prefs {
         notifyBoros: m['notifyBoros'] != false,
         notifyIrit: m['notifyIrit'] != false,
         categoryBudgets: _budgets(m['categoryBudgets']),
+        saldo: _saldo(m['saldo']),
+        shownWallets: m['shownWallets'] is List
+            ? (m['shownWallets'] as List).map((e) => e.toString()).toSet()
+            : kDompetUtama,
+        customWallets: m['customWallets'] is List
+            ? (m['customWallets'] as List).map((e) => e.toString()).toList()
+            : const [],
       );
+
+  static Map<String, int> _saldo(dynamic v) {
+    if (v is! Map) return const {};
+    final out = <String, int>{};
+    v.forEach((k, val) => out[k.toString()] = _int(val));
+    return out;
+  }
 
   static Map<String, int> _budgets(dynamic v) {
     if (v is! Map) return const {};
@@ -230,7 +416,7 @@ int belanjaHariIni(List<Tx> list, DateTime now) {
   final end = start.add(const Duration(days: 1));
   var total = 0;
   for (final t in list) {
-    if (t.masuk || t.category == kTabungan) continue;
+    if (!t.keluar || t.category == kTabungan) continue;
     if (!t.date.isBefore(start) && t.date.isBefore(end)) total += t.amount;
   }
   return total;
